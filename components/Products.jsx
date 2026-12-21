@@ -1,6 +1,9 @@
 'use client';
 import { useState } from 'react';
 import { useSiteContent } from '@/lib/useSiteContent';
+import { trackClick } from '@/lib/attribution';
+import Link from 'next/link';
+import { slugify } from '@/lib/seo';
 
 const WHATSAPP = '919860489490';
 
@@ -17,6 +20,7 @@ export default function Products() {
   const { products } = useSiteContent();
 
   function enquire(title, category) {
+    trackClick('whatsapp', title);
     const msg = `Hello Namo Steel! 🙏\n\nI'd like to enquire about *${title}* (${category}).\n\nPlease share pricing and availability. Thank you!`;
     window.open(`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`, '_blank');
   }
@@ -53,7 +57,7 @@ export default function Products() {
                 <div className="product-img-overlay" />
               </div>
               <div className="product-card-body">
-                <h4>{item.title}</h4>
+                <h4><Link href={`/products/${slugify(item.title)}`}>{item.title}</Link></h4>
                 <p>{item.desc}</p>
                 <button
                   onClick={() => enquire(item.title, tabs.find(t => t.id === active)?.label)}

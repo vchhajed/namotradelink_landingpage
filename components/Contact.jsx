@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useSiteContent } from '@/lib/useSiteContent';
+import { submitLead } from '@/lib/attribution';
 
 const PRODUCT_KEYS = ['flat', 'tubular', 'structural', 'roofing', 'accessories'];
 
@@ -44,12 +45,7 @@ export default function Contact() {
       date:        new Date().toLocaleDateString('en-IN'),
     };
     try {
-      const res = await fetch('/api/leads', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(lead),
-      });
-      if (!res.ok) throw new Error('failed');
+      await submitLead(lead);
       setSubmitted(true);
       setSelected([]);
       e.target.reset();
