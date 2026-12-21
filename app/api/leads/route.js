@@ -24,32 +24,69 @@ export async function GET() {
   }
 }
 
-// POST /api/leads — insert a new lead
+// Sends every lead and click to the WishCow portal (PORTAL_LEADS_URL + PORTAL_LEADS_KEY).
+async function forwardToPortal(payload) {
+  const url = process.env.PORTAL_LEADS_URL;
+  const key = process.env.PORTAL_LEADS_KEY;
+  if (!url || !key) return false;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify(payload),
+    });
+    return res.ok;
+  } catch (err) {
+    console.error('[leads portal]', err);
+    return false;
+  }
+}
+
+// POST /api/leads — form leads go to the portal and Supabase; call/WhatsApp clicks go to the portal only
 export async function POST(request) {
-  if (!process.env.SUPABASE_URL)
-    return Response.json({ ok: false, error: 'DB_NOT_CONFIGURED' }, { status: 500 });
   try {
     const body = await request.json();
-    const { data, error } = await getSupabase()
-      .from(TABLE)
-      .insert({
-        name:            body.name            ?? '',
-        phone:           body.phone           ?? '',
-        email:           body.email           ?? null,
-        company:         body.company         ?? null,
-        company_website: body.company_website ?? null,
-        requirement:     body.requirement     ?? null,
-        notes:           body.notes           ?? null,
-        status:          body.status          ?? 'new',
-        type:            body.type            ?? 'inbound',
-        date:            body.date            ?? new Date().toLocaleDateString('en-IN'),
-        quality:         body.quality         ?? 'warm',
-        ref_link:        body.ref_link        ?? null,
-      })
-      .select()
-      .single();
-    if (error) throw error;
-    return Response.json(data);
+
+    if (body.kind === 'click') {
+      await forwardToPortal(body);
+      return Response.json({ ok: true });
+    }
+
+    if (!body.name || !String(body.phone || '').trim())
+      return Response.json({ ok: false, error: 'NAME_AND_PHONE_REQUIRED' }, { status: 400 });
+
+    const portalOk = await forwardToPortal({ ...body, kind: 'form' });
+
+    let saved = null;
+    if (process.env.SUPABASE_URL) {
+      const a = body.attribution || {};
+      const origin = [body.source && `Source: ${body.source}`, body.page && `Page: ${body.page}`, a.utm_campaign && `Campaign: ${a.utm_campaign}`]
+        .filter(Boolean).join(' | ');
+      const { data, error } = await getSupabase()
+        .from(TABLE)
+        .insert({
+          name:            body.name            ?? '',
+          phone:           body.phone           ?? '',
+          email:           body.email           ?? null,
+          company:         body.company         ?? null,
+          company_website: body.company_website ?? null,
+          requirement:     body.requirement     ?? null,
+          notes:           [body.notes, origin].filter(Boolean).join(' || ') || null,
+          status:          body.status          ?? 'new',
+          type:            body.type            ?? 'inbound',
+          date:            body.date            ?? new Date().toLocaleDateString('en-IN'),
+          quality:         body.quality         ?? 'warm',
+          ref_link:        body.ref_link        ?? null,
+        })
+        .select()
+        .single();
+      if (error) console.error('[leads POST supabase]', error);
+      else saved = data;
+    }
+
+    if (!portalOk && !saved)
+      return Response.json({ ok: false, error: 'NOT_SAVED' }, { status: 500 });
+    return Response.json({ ok: true, ...(saved ?? {}) });
   } catch (err) {
     console.error('[leads POST]', err);
     return Response.json({ ok: false, error: String(err?.message ?? err) }, { status: 500 });

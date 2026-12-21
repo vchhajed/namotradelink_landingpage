@@ -47,6 +47,7 @@ export default function Hero() {
               </svg>
               {hero.phone}
             </a>
+            <Link href="#enquiry" className="btn-primary" style={{ background: '#e87722' }}>Send Enquiry</Link>
             <Link href="#products" className="btn-outline">{hero.ctaText} →</Link>
           </div>
 
